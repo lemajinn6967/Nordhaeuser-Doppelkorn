@@ -704,7 +704,16 @@ fn recording_opt_in(value: Option<&str>) -> bool {
 /// so the runner scopes the boost to the title's actual render phases.
 pub fn recording_priority_enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| recording_opt_in(std::env::var("LARP_RECORD_PRIORITY").ok().as_deref()))
+    *ON.get_or_init(|| {
+        let on = recording_opt_in(std::env::var("LARP_RECORD_PRIORITY").ok().as_deref());
+        // Once, at the first render phase: a log then says whether a run had it.
+        tracing::info!(
+            on,
+            "thread placement: raised priority while recording (LARP_RECORD_PRIORITY): {}",
+            if on { "on" } else { "off" }
+        );
+        on
+    })
 }
 
 /// Preserve the title's priority cap and any priority change during a phase.
