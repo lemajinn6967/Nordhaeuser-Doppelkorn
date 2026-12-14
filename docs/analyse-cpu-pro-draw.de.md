@@ -262,3 +262,31 @@ oder wartende Threads nicht zu blockieren. Beides ist experimentell, weil
 der Pass Refreshes einreiht, die vor dem Senden der Liste fertig sein müssen
 (Kommentar zu larp #5504). Liegt sie deutlich darunter, ist es Warten, und
 `bind` braucht eine feinere Unterteilung im Tracy-Build.
+
+### Messung: eigene Zeit des Passes im Release (15.12.2026)
+
+Release-Build des Branches (`db10cc8`, Build-ID `dev`), FG aus, 8
+Render-Threads, rund 5 Minuten Stadtfahrt. Pro 5-Sekunden-Abschnitt in der
+Welt:
+
+- genau 1,0 Pass pro Frame (die Sperre pro Frame wirkt wie beschrieben),
+- 4,5–7,3 ms pro Frame reine Arbeit des Passes, Median etwa 5,5 ms, im Menü
+  0,8–1,5 ms,
+- 300–650 Views angesehen, aber jedes Mal rund 6.000 Host-Kopien zum
+  Auffrischen eingereiht.
+
+Gegen 30–40 ms pro Frame ist das etwa ein Sechstel, auf einem einzelnen
+Übersetzer-Thread. Wie viel davon die Frame-Zeit verlängert, hängt davon ab,
+ob andere Threads währenddessen an der Sperre warten. Das misst die Zeile
+nicht. Die gut 10 ms aus dem Tracy-Profil sind also etwa zur Hälfte Arbeit
+und zur Hälfte Warten oder Tracy-Overhead.
+
+Das Auffrischen selbst passiert nicht im Pass, sondern beim Senden der
+Liste (`defer_refresh_batch`, `host.rs:13643`). Es steckt damit in `prep`.
+Die rund 6.000 Kopien pro Frame sind Absicht: Speicher ohne Schreibüberwachung
+wird jeden Frame aufgefrischt, damit gestreamte Geometrie nie veraltet ist
+(Kommentar vor `needs_owned_use`).
+
+Nächster Schritt: Die Zeile teilt die Zeit des Passes jetzt in drei Teile
+auf: Slots auflösen, Spannen sammeln, Auffrischungen einreihen. Erst damit
+lässt sich sagen, welcher Teil anzufassen wäre.

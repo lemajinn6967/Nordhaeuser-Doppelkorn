@@ -2795,6 +2795,9 @@ pub(crate) fn input_report(frames: f64) {
 /// index ([`State::heap_buffers`]), and the microseconds they took.
 pub(crate) static HEAP_BUFFER_PASSES: AtomicU64 = AtomicU64::new(0);
 pub(crate) static HEAP_BUFFER_MICROS: AtomicU64 = AtomicU64::new(0);
+/// The pass's microseconds by part: finding and resolving the slots named,
+/// gathering each host copy's span, and queueing the copies' refreshes.
+pub(crate) static HEAP_PASS_PART_MICROS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 /// Buffer views the pass looked at, and the host copies it refreshed.
 pub(crate) static HEAP_PASS_VIEWS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 /// Of the views looked at, by what named them: the slot was written; a
@@ -5905,10 +5908,12 @@ impl State {
                 now
             });
         }
+        let resolved = started.elapsed();
         // Per host copy, the span its picked views cover ([`Picks`]' own).
         let views = picks.views;
         let spans = picks.published_spans();
         drop(kept);
+        let gathered = started.elapsed();
         // The pass itself is gated to once per frame above, so every copy's
         // span is already refreshed at most once a frame (including unwatched
         // memory, which must be refreshed every frame so streamed geometry is
@@ -5939,6 +5944,14 @@ impl State {
             }
         }
         pass.finish();
+        let queued = started.elapsed();
+        for (part, us) in HEAP_PASS_PART_MICROS.iter().zip([
+            resolved.as_micros(),
+            (gathered - resolved).as_micros(),
+            (queued - gathered).as_micros(),
+        ]) {
+            part.fetch_add(us as u64, Ordering::Relaxed);
+        }
         HEAP_PASS_VIEWS[0].fetch_add(slots.len() as u64, Ordering::Relaxed);
         HEAP_PASS_VIEWS[1].fetch_add(spans.len() as u64, Ordering::Relaxed);
         HEAP_BUFFER_PASSES.fetch_add(1, Ordering::Relaxed);

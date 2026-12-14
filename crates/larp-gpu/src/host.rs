@@ -15888,6 +15888,8 @@ impl Meter {
         let picked = crate::draw::HEAP_BUFFER_PASSES.swap(0, Ordering::Relaxed) as f64 / frames;
         let picked_ms =
             crate::draw::HEAP_BUFFER_MICROS.swap(0, Ordering::Relaxed) as f64 / 1e3 / frames;
+        let [part_resolve, part_spans, part_queue] = [0, 1, 2]
+            .map(|i| crate::draw::HEAP_PASS_PART_MICROS[i].swap(0, Ordering::Relaxed) as f64 / 1e3 / frames);
         let [picked_views, picked_copies] =
             [0, 1].map(|i| crate::draw::HEAP_PASS_VIEWS[i].swap(0, Ordering::Relaxed) as f64 / frames);
         // Copies between depth textures and their colour twins, each way.
@@ -15989,7 +15991,8 @@ impl Meter {
             // whatever the user set, and this is the pass's own time, without
             // the waits of other list threads at its lock.
             tracing::info!(
-                "heap buffer views picked by index per frame: {picked:.1} passes, {picked_ms:.1} ms, {picked_views:.0} \
+                "heap buffer views picked by index per frame: {picked:.1} passes, {picked_ms:.1} ms ({part_resolve:.1} \
+                 resolving slots, {part_spans:.1} gathering spans, {part_queue:.1} queueing refreshes), {picked_views:.0} \
                  buffer views looked at, {picked_copies:.0} host copies refreshed; texture slots written so far: {placed} \
                  placed, {objects} of objects; buffer views left null as the host would refuse them, so far: {refused}",
                 placed = crate::descriptor::host::PLACED_TEXTURE_SLOTS.load(Ordering::Relaxed),
