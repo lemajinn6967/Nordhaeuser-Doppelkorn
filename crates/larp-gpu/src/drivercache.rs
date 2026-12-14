@@ -88,6 +88,13 @@ fn is_driver_cache(path: &str) -> bool {
     path.to_ascii_lowercase().contains("\\nvidia\\dxcache\\")
 }
 
+/// Whether the trimmer looks at all: always when `LARP_DRIVER_CACHE_TRIM` is
+/// set, otherwise only on NVIDIA, whose cache is the only one it knows
+/// ([`is_driver_cache`]). Both callers of [`start`] have probed the adapter.
+fn looks_on(set: bool, nvidia: bool) -> bool {
+    set || nvidia
+}
+
 /// Called before pipeline workers start and from periodic host maintenance.
 /// Publish the pending check before an idle worker can be delayed by compilation.
 pub(crate) fn start() {
@@ -97,7 +104,18 @@ pub(crate) fn start() {
         let Some(schedule) = Schedule::parse(value.as_deref()) else {
             return;
         };
-        let adaptive = schedule.adaptive(larp_shader::emit::host_nvidia(), crate::host::on_wine());
+        let nvidia = larp_shader::emit::host_nvidia();
+        if !looks_on(value.is_some(), nvidia) {
+            // Each look walks the address space for NVIDIA's DXCache files
+            // alone; on other hosts it finds none (25 to 190 ms a look in
+            // RX 9070 logs, 0 views each time).
+            tracing::info!(
+                "driver shader cache: not looked at, the host GPU is not NVIDIA's \
+                 (LARP_DRIVER_CACHE_TRIM sets it)"
+            );
+            return;
+        }
+        let adaptive = schedule.adaptive(nvidia, crate::host::on_wine());
         PRESSURE_CHECK.store(adaptive, Ordering::Relaxed);
         if let Err(error) = std::thread::Builder::new()
             .name("larp-driver-cache".into())
@@ -550,6 +568,14 @@ mod tests {
         for value in ["0", "off", "", "invalid"] {
             assert_eq!(Schedule::parse(Some(value)), None);
         }
+    }
+
+    #[test]
+    fn looks_only_on_nvidia_unless_asked() {
+        assert!(looks_on(false, true));
+        assert!(!looks_on(false, false));
+        assert!(looks_on(true, false));
+        assert!(looks_on(true, true));
     }
 
     #[test]
