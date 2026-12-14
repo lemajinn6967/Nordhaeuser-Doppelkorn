@@ -243,7 +243,7 @@ def report(run: Run, min_draws: int) -> str:
         if not rows:
             continue
         out.append(f"  frame lines with frame generation {'on' if fg else 'off'} "
-                   f"({len(rows)} x 5 s; fps is the title's own rate):")
+                   f"({len(rows)} x 5 s):")
         out.extend(bin_table(rows))
         line = fit([(f.draws / 1000, f.ms) for f in rows])
         prep = fit([(f.draws / 1000, f.prep) for f in rows])
