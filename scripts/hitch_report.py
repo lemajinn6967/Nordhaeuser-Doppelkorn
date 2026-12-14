@@ -13,7 +13,9 @@ log) starts a run. For every run the report gives:
 * the "times between presents" lines: how many 5-second windows had a
   frame longer than 50 and 100 ms;
 * the hitch lines (LARP_HITCH_MS, 65 ms by default) in the game world,
-  per minute, with the wait that was largest in each.
+  per minute, with the wait that was largest in each. Hitches in the
+  5 seconds after a load screen or menu are reported apart: the first
+  frame of the world is often one of about a second.
 
 The waits in a hitch line overlap across threads and cannot be summed; the
 largest one is a pointer to where to look, not a cause. A hitch whose
@@ -163,7 +165,11 @@ def parse(lines) -> list[Run]:
             run.windows.append((int(m[1]), float(m[3]), float(m[4]), float(m[5])))
             continue
         if m := HITCH.search(line):
-            run.hitches.append({k: float(v) for k, v in FIELD.findall(m[1])})
+            hitch = {k: float(v) for k, v in FIELD.findall(m[1])}
+            # Draws of the 5-second line before it: few means it came out
+            # of a load screen or menu (the first frame of the world).
+            hitch["_draws_before"] = float(run.frames[-1].draws if run.frames else 0)
+            run.hitches.append(hitch)
             run.hitch_fg.append(run.fg)
             continue
     if run is not None and not run.empty():
@@ -262,14 +268,19 @@ def report(run: Run, min_draws: int) -> str:
                 f"over 100 ms: {over100}"
             )
 
-    world = [(h, fg) for h, fg in zip(run.hitches, run.hitch_fg)
-             if h.get("draws", 0) >= min_draws and h.get("dt_ms", 0) < MAX_HITCH_MS]
+    in_world = [(h, fg) for h, fg in zip(run.hitches, run.hitch_fg)
+                if h.get("draws", 0) >= min_draws and h.get("dt_ms", 0) < MAX_HITCH_MS]
+    entries = [h for h, _ in in_world if h["_draws_before"] < min_draws]
+    world = [(h, fg) for h, fg in in_world if h["_draws_before"] >= min_draws]
     loads = [h for h in run.hitches if h.get("dt_ms", 0) >= MAX_HITCH_MS]
     if run.hitches:
         minutes = len(game) * 5 / 60
         rate = f", {len(world) / minutes:.1f} per minute of play" if minutes >= 1 else ""
         out.append(f"  hitches in the world (>= {min_draws} draws): {len(world)}{rate}; "
                    f"over {MAX_HITCH_MS / 1000:g} s (loads, stops): {len(loads)}")
+        if entries:
+            out.append(f"  entering the world (within 5 s of a stretch with few draws: load screen, menu, cut scene): {len(entries)} hitches, "
+                       f"longest {max(h['dt_ms'] for h in entries):.0f} ms, not counted above")
         for fg in (False, True):
             rows = [h for h, on in world if on == fg]
             if not rows:

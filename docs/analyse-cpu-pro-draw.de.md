@@ -125,31 +125,32 @@ Eine Änderung an der Grenze für das Kompilieren im Spiel hätte also nichts
 bewirkt. Ich habe sie deshalb nicht umgesetzt. Wer im Spiel dennoch mehr
 Worker will, kann schon heute `LARP_IN_WORLD_PIPELINE_WORKERS` setzen.
 
-## 5. Ein Hänger von rund 900 ms pro Lauf
+## 5. Ein Hänger von rund 900 ms beim Betreten der Welt
 
-In fast jedem Lauf gibt es genau einen Frame von 860 bis 1.120 ms. In
-einem Fall waren es 2.116 ms. Der Frame kommt meist 40 bis 310 Sekunden nach
-dem Start (einmal erst nach 33 Minuten), bei 4.000 bis 23.000 Draws. Darin ist `thin_wait_ms` mit 640 bis
-880 ms der größte Posten, `pso_wait_ms` ist 0. Der übergebende Thread hat
-also fast eine Sekunde auf die Übersetzung seiner Listen gewartet. Das ist
-ein eigenes Problem, getrennt von der linearen Last oben. Es drückt die
-0,1%-Lows.
+In fast jedem Lauf gibt es einen Frame von 860 bis 1.120 ms. In einem Fall
+waren es 2.116 ms. Es ist jedes Mal der **erste Frame der Spielwelt**: Die
+5-Sekunden-Zeile davor zeigt den Ladebildschirm (8 bis 20 Draws, 60 FPS),
+der Hänger selbst hat schon 4.000 bis 23.000 Draws. Danach kommt er nicht
+wieder. Das deckt sich mit deiner Beobachtung („in den ersten Sekunden, dann
+verschwinden sie“). `thin_wait_ms` ist darin mit 640 bis 880 ms der größte
+Posten, `pso_wait_ms` ist 0: Der erste Frame der Welt wartet fast eine
+Sekunde auf die Übersetzung seiner Listen. Wahrscheinlich wird dabei vieles
+zum ersten Mal angelegt (Views, Host-Ressourcen). Belegt ist das nicht.
 
-Ohne Neubau lässt sich mehr herausfinden: `LARP_THIN_TRACE_MS=200` wirkt nur
-zur Laufzeit (`RUNTIME_ONLY`). Es loggt für Übergaben über 200 ms, wie
-lange die letzte Liste in der Warteschlange stand, wie lange die
-Übersetzung dauerte und welcher Teil von keiner Übersetzung gedeckt war
-(`crates/larp-gpu/src/list/thin/trace.rs`). Damit wäre der nächste Lauf
-aussagekräftig:
+Für die Messung heißt das: Ein Benchmark, der den Einstieg mitzählt, hat
+dadurch schlechtere 0,1%-Lows, ohne dass es im Spiel weiter ruckelt.
+Messungen erst ein paar Sekunden nach dem Laden starten.
+`scripts/hitch_report.py` führt diese Hitches deshalb getrennt
+(„entering the world“). Ohne sie ist der längste Hitch im Spiel in deinen
+Läufen 80 bis 260 ms lang statt rund 900 ms.
 
-```powershell
-$env:LARP_THIN_TRACE_MS = '200'
-& 'C:\Users\danis\AppData\Local\VODKA\vodka-launcher.exe'
-```
-
-Danach das `launcher.log` hochladen, nach den Zeilen
-`deferred lists: lifetime of the last recording to finish` und
-`deferred lists: submission time on the calling thread` suchen.
+Ob sich der Einstieg verkürzen lässt, kann `LARP_THIN_TRACE_MS=200` zeigen.
+Es wirkt nur zur Laufzeit (`RUNTIME_ONLY`) und loggt für Übergaben über
+200 ms, wie lange die letzte Liste wartete, wie lange ihre Übersetzung
+dauerte und welcher Teil ungedeckt blieb
+(`crates/larp-gpu/src/list/thin/trace.rs`). Weil der Hänger nur einmal beim
+Laden auftritt, ist das ein Komfortthema und hat für die Frame-Zeiten im
+Spiel keine Priorität.
 
 ## 6. Was in diesem Branch geändert ist
 

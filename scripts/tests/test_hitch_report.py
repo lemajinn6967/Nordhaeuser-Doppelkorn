@@ -32,6 +32,8 @@ LOG = [
     "[launcher] Play • C:\\VODKA\\vodka.exe",
     T.format(m=0, s=0, lvl="INFO", mod="x") + 'vodka build build="VODKA-BUILD-ID:abc-1;"',
     "[stdout] settings       C:\\x\\settings.ini: 1 of 112 options set: frame_generation=2x",
+    frame(0, 30, 16.7, 8),
+    hitch(0, 33, 900.0, 15000, thin_wait_ms=700.0),
     T.format(m=0, s=1, lvl="INFO", mod="dlssfg") + "FSR frame generation: on, 1 generated to each frame of the title (2x) generated_each=1",
     frame(1, 0, 30.0, 5000),
     frame(1, 5, 32.0, 7000),
@@ -54,13 +56,13 @@ class HitchReportTest(unittest.TestCase):
         run = runs[0]
         self.assertEqual(run.build, "VODKA-BUILD-ID:abc-1")
         self.assertEqual(run.ended, "Game stopped")
-        self.assertEqual([f.fg for f in run.frames], [True, True, False, False])
-        self.assertEqual(run.hitch_fg, [True, False, False])
+        self.assertEqual([f.fg for f in run.frames], [False, True, True, False, False])
+        self.assertEqual(run.hitch_fg, [False, True, False, False])
 
     def test_largest_wait(self):
         runs = hitch_report.parse(LOG)
         names = [hitch_report.largest_wait(h) for h in runs[0].hitches]
-        self.assertEqual(names, ["dlssfg_ms", "none named", "none named"])
+        self.assertEqual(names, ["thin_wait_ms", "dlssfg_ms", "none named", "none named"])
 
     def test_fit(self):
         a, b, r = hitch_report.fit([(x, 20 + 2 * x) for x in (1, 2, 3, 4, 5)])
@@ -80,6 +82,7 @@ class HitchReportTest(unittest.TestCase):
         self.assertIn("2 runs", text)
         self.assertIn("frame generation: on at 12:00:01, off at 12:01:07", text)
         self.assertIn("hitches in the world (>= 1500 draws): 2", text)
+        self.assertIn("entering the world (within 5 s of a stretch with few draws: load screen, menu, cut scene): 1 hitches", text)
         self.assertIn("over 3 s (loads, stops): 1", text)
         self.assertIn("no gameplay in this run", text)
 
