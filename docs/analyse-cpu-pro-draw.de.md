@@ -205,3 +205,58 @@ dem Ryzen 5 5600X bleibt „Render-Threads“ deshalb auf 8. Die Vorgabe von
 0.7.3 (6 auf 12 logischen Prozessoren) wäre hier ein Rückschritt.
 Hypothese H2 ist damit für die Render-Threads des Titels widerlegt: Mehr
 Threads helfen, obwohl die CPU nur 6 Kerne hat.
+
+## 8. Tracy-Profil: Stadtfahrt (14.12.2026)
+
+Grundlage: Tracy-Build von 0.7.3 (Run 18 im Log), FG aus, 8 Render-Threads,
+6 Übersetzer-Threads, `LARP_TRACY_FINE=1`. Aufgezeichnet wurden etwa 607 s
+mit 5744 Frames. Der Tracy-Build ist langsamer als das Release: 44 ms statt
+35,5 ms pro Frame bei 6–8k Draws. Absolute Zeiten sind deshalb um etwa ein
+Fünftel zu hoch, die Verhältnisse zwischen den Zonen bleiben aber
+aussagekräftig. Die Werte sind über alle Threads summiert, pro Frame. Der
+CSV-Export enthält keine Zuordnung zu Threads.
+
+| Zone (Ort) | ms/Frame | Aufrufe/Frame | Mittel | Max |
+|---|---|---|---|---|
+| draw: bind (`draw.rs:4943`) | 64,3 | 4511 | 14,3 µs | 87,6 ms |
+| list: ExecuteIndirect (`list.rs:2519`, enthält bind) | 55,4 | 3098 | 17,9 µs | 78,2 ms |
+| views: Titel erzeugt View (`descriptor.rs:1771`) | 14,6 | 16749 | 0,87 µs | 78,1 ms |
+| draw: heap buffer views pass (`draw.rs:5679`, in bind) | 10,9 | 2285 | 4,8 µs | 87,6 ms |
+| list: dispatch (`list.rs:2441`) | 10,2 | 751 | 13,6 µs | 87,6 ms |
+| list: reset (`list.rs:970`, Titel-Thread) | 9,1 | 107 | 85 µs | 20,7 ms |
+| list: mesh dispatch (`list.rs:2453`) | 8,1 | 454 | 17,8 µs | 22,6 ms |
+| views: Slot spiegeln (`descriptor/host.rs:2361`) | 7,6 | 4527 | 1,7 µs | 78,1 ms |
+| views: Titel kopiert Views (`descriptor.rs:1905`) | 6,1 | 4138 | 1,5 µs | 45,3 ms |
+
+Befunde:
+
+1. Die Kosten pro Draw liegen fast vollständig in `bind`, also im Setzen der
+   Pipeline, der Root-Argumente und der Tabellen. Mit 14 µs pro Aufruf
+   übersetzen die Übersetzer-Threads mit ExecuteIndirect als größtem
+   Aufrufer. Die Zone ist nicht feiner unterteilt. Welche Teile von `bind`
+   (`table_lists`, promoted SRVs, Speicher per Adresse) teuer sind, sagt das
+   Profil noch nicht.
+2. Der „heap buffer views pass“ (`heap_buffers`, `draw.rs:5678`) wird pro
+   Draw eines Shaders mit dynamischen Ressourcen aufgerufen (`draw.rs:5386`).
+   Meist kehrt er sofort zurück. Die eigentliche Arbeit läuft einmal pro
+   Frame unter einer globalen Sperre (`WHOLE_PASS`). Andere Übersetzer, die
+   im selben Frame dort ankommen, warten an dieser Sperre. Sein Maximum
+   (87,6 ms) ist auf die Nanosekunde das Maximum von `bind` und von
+   `list: dispatch`. Der längste Stillstand im Bind-Pfad ist also dieser Pass.
+3. Ob die 10,9 ms pro Frame die Arbeit des Passes oder Warten anderer
+   Threads an der Sperre sind, trennt das Profil nicht. Das Release misst die
+   Arbeit selbst (`HEAP_BUFFER_MICROS`, `host.rs:15889`) und schreibt sie als
+   Debug-Zeile „heap buffer views picked by index per frame: … passes, … ms“.
+   Sichtbar wird die Zeile mit `LARP_LOG=info,larp_gpu::host=debug`, ohne
+   neuen Build.
+4. View-Erzeugung auf den Titel-Threads hat mit unter 1 µs pro Aufruf
+   günstige Einzelkosten. Sie ist nur wegen der Menge (rund 17k pro Frame)
+   sichtbar. Ohne Belege gibt es hier nichts anzufassen.
+
+Nächster Schritt: ein Release-Lauf mit der Debug-Zeile aus Punkt 3. Liegt die
+Arbeit des Passes nahe 10 ms pro Frame, ist er das erste Ziel. Kandidaten
+wären dann, ihn außerhalb der Übersetzer-Threads im Voraus laufen zu lassen
+oder wartende Threads nicht zu blockieren. Beides ist experimentell, weil
+der Pass Refreshes einreiht, die vor dem Senden der Liste fertig sein müssen
+(Kommentar zu larp #5504). Liegt sie deutlich darunter, ist es Warten, und
+`bind` braucht eine feinere Unterteilung im Tracy-Build.
