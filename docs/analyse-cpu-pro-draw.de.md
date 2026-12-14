@@ -186,3 +186,22 @@ gestartet greift die neue Vorgabe deshalb nie. Auf dem 5600X muss man
 „Render-Threads“ von Hand auf 6 stellen, um zu bekommen, was 0.7.3 für
 diese CPU vorsieht. Unter 0.7.0 brachte 6 statt 8 keinen messbaren
 Unterschied. Mit der neuen Priorität der Übersetzer ist das neu zu messen.
+
+### Messung: 6 gegen 8 Render-Threads unter 0.7.3 (14.12.2026)
+
+Gleiche Einstellungen, FG 2x, beide Läufe ohne Kompilieren im Spiel:
+
+| Draws  | 8 Threads (55 min) | 6 Threads (5 min) |
+|--------|--------------------|-------------------|
+| 6–8k   | 35,5 ms            | 39,4 ms           |
+| 8–10k  | 36,3 ms            | 40,6 ms           |
+| >10k   | 38,6 ms            | 41,9 ms           |
+
+Mit 6 Threads ist jeder Bereich etwa 3 bis 4 ms pro Frame langsamer. Es
+gab 12 statt 3,9 Hitches pro Minute, und der Spieler maß 23–29 FPS mit
+14/11 statt 24–35 mit 19/17. Der Lauf mit 6 Threads ist kurz (26
+Abschnitte zu 5 s), die Richtung ist aber in allen Bereichen gleich. Auf
+dem Ryzen 5 5600X bleibt „Render-Threads“ deshalb auf 8. Die Vorgabe von
+0.7.3 (6 auf 12 logischen Prozessoren) wäre hier ein Rückschritt.
+Hypothese H2 ist damit für die Render-Threads des Titels widerlegt: Mehr
+Threads helfen, obwohl die CPU nur 6 Kerne hat.
