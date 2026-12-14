@@ -91,12 +91,16 @@ Wie lange, ist nicht gemessen.
    & 'C:\Users\danis\AppData\Local\VODKA\vodka-launcher.exe'
    ```
 
+   PowerShell **als Administrator** öffnen: Nur dann kann Tracy unter
+   Windows die Kontextwechsel aufzeichnen, also sehen, wann ein Thread
+   keinen Kern bekommt. Gerade das ist auf 6 Kernen und 12 Threads wichtig.
+
    `LARP_TRACY_FINE=1` schaltet die Zonen in den Pfaden ein, die tausendmal
    pro Frame laufen: `list: draw`, `draw: bind (pipeline, roots, tables)`,
    `list: root view`, `views: …`, `mirror: …` (`zone_fine!` im Code). Genau
    diese Pfade wachsen mit der Zahl der Draws. Ohne die Variable fehlen sie
    im Profil.
-3. Im Spiel an eine Stelle gehen, die sicher ruckelt (viele Draws, siehe F9;
+3. Im Spiel an eine Stelle gehen, die sicher ruckelt (viele Draws;
    bei dir zum Beispiel Autofahrt durch die Stadt). Frame-Generation aus,
    damit sie das Bild nicht mitbestimmt.
 4. Im Profiler auf „Connect“ klicken, etwa **30 Sekunden** aufnehmen, dann
