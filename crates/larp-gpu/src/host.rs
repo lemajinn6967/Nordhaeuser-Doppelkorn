@@ -15985,7 +15985,10 @@ impl Meter {
                     freed[1],
                 );
             }
-            tracing::debug!(
+            // Info, not debug: the launcher starts the game with `LARP_LOG=info`
+            // whatever the user set, and this is the pass's own time, without
+            // the waits of other list threads at its lock.
+            tracing::info!(
                 "heap buffer views picked by index per frame: {picked:.1} passes, {picked_ms:.1} ms, {picked_views:.0} \
                  buffer views looked at, {picked_copies:.0} host copies refreshed; texture slots written so far: {placed} \
                  placed, {objects} of objects; buffer views left null as the host would refuse them, so far: {refused}",

@@ -247,13 +247,15 @@ Befunde:
    Threads an der Sperre sind, trennt das Profil nicht. Das Release misst die
    Arbeit selbst (`HEAP_BUFFER_MICROS`, `host.rs:15889`) und schreibt sie als
    Debug-Zeile „heap buffer views picked by index per frame: … passes, … ms“.
-   Sichtbar wird die Zeile mit `LARP_LOG=info,larp_gpu::host=debug`, ohne
-   neuen Build.
+   `LARP_LOG` hilft hier nicht: Der Launcher setzt es bei jedem Start fest auf
+   `info` (`launcher/src-tauri/src/process/environment.rs:166`). Auf dem
+   Branch schreibt das Spiel die Zeile deshalb als Info-Zeile
+   (`host.rs`, „heap buffer views picked by index per frame“).
 4. View-Erzeugung auf den Titel-Threads hat mit unter 1 µs pro Aufruf
    günstige Einzelkosten. Sie ist nur wegen der Menge (rund 17k pro Frame)
    sichtbar. Ohne Belege gibt es hier nichts anzufassen.
 
-Nächster Schritt: ein Release-Lauf mit der Debug-Zeile aus Punkt 3. Liegt die
+Nächster Schritt: ein Release-Build des Branches mit der Zeile aus Punkt 3. Liegt die
 Arbeit des Passes nahe 10 ms pro Frame, ist er das erste Ziel. Kandidaten
 wären dann, ihn außerhalb der Übersetzer-Threads im Voraus laufen zu lassen
 oder wartende Threads nicht zu blockieren. Beides ist experimentell, weil
