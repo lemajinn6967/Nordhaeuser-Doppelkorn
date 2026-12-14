@@ -165,3 +165,24 @@ Spiel keine Priorität.
 
 Optimierungen am Pfad pro Draw sind bewusst nicht dabei. Ohne Profil wäre
 jede davon geraten.
+
+## 7. Nachtrag: VODKA 0.7.2 und 0.7.3
+
+Beide Versionen sind in diesen Branch gemergt. 0.7.3 ändert zwei Dinge,
+die Hypothese H2 (zu viele Threads für 6 Kerne) direkt betreffen:
+
+- Die Übersetzer-Threads erben ihre Priorität jetzt nach Bedarf
+  (`PriorityMode::Demand`), statt die Threads des Titels mit erhöhter
+  Priorität zu verdrängen.
+- Ohne gesetztes `LARP_SUBRENDER_WORKERS` richtet sich die Zahl der
+  Render-Threads nach der CPU: 6 bei 12 logischen Prozessoren
+  (`apps/larp/src/subrender.rs`, `default_workers`).
+
+Der Launcher setzt `LARP_SUBRENDER_WORKERS` aber bei jedem Start aus
+seiner Einstellung „Render-Threads“
+(`launcher/src-tauri/src/process/environment.rs`, Standard 8 in
+`config.rs`), und ein gesetzter Wert hat Vorrang. Über den Launcher
+gestartet greift die neue Vorgabe deshalb nie. Auf dem 5600X muss man
+„Render-Threads“ von Hand auf 6 stellen, um zu bekommen, was 0.7.3 für
+diese CPU vorsieht. Unter 0.7.0 brachte 6 statt 8 keinen messbaren
+Unterschied. Mit der neuen Priorität der Übersetzer ist das neu zu messen.
