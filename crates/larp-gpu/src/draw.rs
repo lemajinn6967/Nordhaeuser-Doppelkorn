@@ -2795,9 +2795,10 @@ pub(crate) fn input_report(frames: f64) {
 /// index ([`State::heap_buffers`]), and the microseconds they took.
 pub(crate) static HEAP_BUFFER_PASSES: AtomicU64 = AtomicU64::new(0);
 pub(crate) static HEAP_BUFFER_MICROS: AtomicU64 = AtomicU64::new(0);
-/// The pass's microseconds by part: finding and resolving the slots named,
-/// gathering each host copy's span, and queueing the copies' refreshes.
-pub(crate) static HEAP_PASS_PART_MICROS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+/// The pass's microseconds by part: resolving the slots named, gathering
+/// each host copy's span, queueing the copies' refreshes; and of the first,
+/// choosing the slots, mirroring them and finding the copy each view reads.
+pub(crate) static HEAP_PASS_PART_MICROS: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
 /// Buffer views the pass looked at, and the host copies it refreshed.
 pub(crate) static HEAP_PASS_VIEWS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 /// Of the views looked at, by what named them: the slot was written; a
@@ -5822,6 +5823,9 @@ impl State {
         // it is named below.
         static GONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         let mut alive = !GONE.load(Ordering::Relaxed) && crate::descriptor::host::device_removed().is_none();
+        let chosen = started.elapsed();
+        let mut mirror_time = std::time::Duration::ZERO;
+        let mut copy_time = std::time::Duration::ZERO;
         for (n, &index) in slots.iter().enumerate() {
             // For a slot of the sweep's share: whether the title wrote it
             // since the pass began, and the counts now. Taken before the
@@ -5830,8 +5834,11 @@ impl State {
             let swept = (n >= named)
                 .then(|| (host.buffer_changed(index), crate::descriptor::stage::seq(), crate::descriptor::ended_count()));
             let handle = heap.handle(index);
+            let before_mirror = std::time::Instant::now();
             let mirrored = handle.map_or(Mirrored::Resolved(None), |handle| host.mirror_for_heap_pass(index, handle));
+            mirror_time += before_mirror.elapsed();
             picks.refresh(index, mirrored, |_picks, view| {
+                let before_copy = std::time::Instant::now();
                 let now = match (&view, handle) {
                     (Some(view), Some(handle)) => {
                         // Every 64 views while the device lives (a cheap query).
@@ -5864,6 +5871,7 @@ impl State {
                     }
                     _ => None,
                 };
+                copy_time += before_copy.elapsed();
                 #[cfg(feature = "diagnostics")]
                 if let Some((written, seq_then, ended_then)) = swept
                     && let before = _picks.slots.get(&index)
@@ -5949,6 +5957,9 @@ impl State {
             resolved.as_micros(),
             (gathered - resolved).as_micros(),
             (queued - gathered).as_micros(),
+            chosen.as_micros(),
+            mirror_time.as_micros(),
+            copy_time.as_micros(),
         ]) {
             part.fetch_add(us as u64, Ordering::Relaxed);
         }

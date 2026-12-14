@@ -290,3 +290,22 @@ wird jeden Frame aufgefrischt, damit gestreamte Geometrie nie veraltet ist
 Nächster Schritt: Die Zeile teilt die Zeit des Passes jetzt in drei Teile
 auf: Slots auflösen, Spannen sammeln, Auffrischungen einreihen. Erst damit
 lässt sich sagen, welcher Teil anzufassen wäre.
+
+### Messung: die drei Teile des Passes (15.12.2026)
+
+Release-Build `8ac6805`, FG aus, rund 5 Minuten Stadt. Pro Frame in der Welt
+(Median über die Abschnitte mit mehr als 3.000 Draws):
+
+| Teil | ms/Frame |
+|---|---|
+| Slots auflösen | 3,6 (1,6–5,3) |
+| Spannen sammeln | 0,2 |
+| Auffrischungen einreihen (rund 6.000 Kopien) | 1,8 |
+| gesamt | 5,6 |
+
+Das Einreihen kostet etwa 0,3 µs pro Kopie und ist damit günstig. Das
+Auflösen kostet dagegen 6–8 µs pro angesehenem Slot (300–800 Slots pro
+Frame) und wächst mit deren Zahl. Dieser Teil ist das Ziel. Die nächste
+Messung teilt ihn in Auswählen der Slots, Spiegeln
+(`mirror_for_heap_pass`, `descriptor/host.rs:2341`) und Suchen der Kopie
+(`buffer_copy_watched`, `descriptor/host.rs:3038`) auf.
