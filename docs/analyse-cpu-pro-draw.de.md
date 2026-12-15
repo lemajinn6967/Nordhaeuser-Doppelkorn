@@ -309,3 +309,31 @@ Frame) und wächst mit deren Zahl. Dieser Teil ist das Ziel. Die nächste
 Messung teilt ihn in Auswählen der Slots, Spiegeln
 (`mirror_for_heap_pass`, `descriptor/host.rs:2341`) und Suchen der Kopie
 (`buffer_copy_watched`, `descriptor/host.rs:3038`) auf.
+
+### Messung: das Auflösen aufgeteilt, und Ergebnis (15.12.2026)
+
+Release-Build `e67cde2`, 45 Abschnitte in der Stadt, Mediane pro Frame:
+
+| Teil | ms/Frame |
+|---|---|
+| Slots auswählen | 0,1 |
+| Spiegeln (`mirror_for_heap_pass`) | 1,9 |
+| Kopie suchen (`buffer_copy_watched`) | 0,3 |
+| übriges Auflösen (Buchführung in `Picks::update`, `take`/`put`) | 1,5 |
+| Spannen sammeln | 0,2 |
+| Auffrischungen einreihen | 1,6 |
+| gesamt | 5,7 |
+
+Ergebnis: Es gibt keinen einzelnen teuren Schritt. Beim Spiegeln werden die
+Host-Views der Slots neu gemacht, die sich seit dem letzten Pass geändert
+haben (`make_from`, `descriptor/host.rs:2357`). Das ist Arbeit, die ohnehin
+anfällt. Die rund 6.000 Auffrischungen sind gewollt (siehe oben). Den Pass
+umzubauen, etwa vorzuziehen oder auf andere Threads zu verteilen, spart
+höchstens die 5,7 ms Arbeit eines einzelnen Threads. Wie viel davon im Frame
+ankommt, ist nicht belegt, und die Reihenfolge der Auffrischungen vor dem
+Senden (larp #5504) macht so einen Umbau riskant. Er bleibt experimentell und
+wird nicht umgesetzt.
+
+Die Zahl der Übersetzer-Threads (`LARP_THIN_THREADS`) ist kein Hebel: Für
+6C/12T ist sie upstream bereits gemessen (6 schneller als 10,
+`list/thin.rs:1314`).
