@@ -22,7 +22,16 @@ fn requested(raw: Option<&str>) -> bool {
 
 pub(super) fn enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| requested(std::env::var("LARP_TEXTURE_AT_CACHE").ok().as_deref()))
+    *ON.get_or_init(|| {
+        let on = requested(std::env::var("LARP_TEXTURE_AT_CACHE").ok().as_deref());
+        // Once, at the first texture lookup: a log then says whether a run had it.
+        tracing::info!(
+            on,
+            "texture lookups cached per worker (LARP_TEXTURE_AT_CACHE): {}",
+            if on { "on" } else { "off" }
+        );
+        on
+    })
 }
 
 type Entries = FastMap<(u64, [u32; 14]), This>;

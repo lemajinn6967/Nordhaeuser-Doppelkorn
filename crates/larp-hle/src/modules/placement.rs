@@ -660,6 +660,15 @@ pub extern "system" fn SetThreadGroupAffinity(
     }
 }
 
+/// Effective logical processor count available to title and frame threads
+/// (the bound P-core / L3-domain pool when `LARP_CORES=fast` binds, else total
+/// logical processors).
+pub fn effective_frame_threads() -> usize {
+    bound_to()
+        .map(|m| m.count_ones() as usize)
+        .unwrap_or_else(|| std::thread::available_parallelism().map_or(8, |n| n.get()))
+}
+
 /// Caps title thread priority requests on 6-core/12-thread and smaller CPUs
 /// (`LARP_TITLE_PRIORITY_MAX`, default `1` = `THREAD_PRIORITY_ABOVE_NORMAL` on
 /// <=12 logical processors, unclamped on larger CPUs; MiniXS #501).
@@ -676,9 +685,7 @@ fn title_priority_max() -> Option<i32> {
                 return Some(v.clamp(-2, 15));
             }
         }
-        let logical = bound_to()
-            .map(|m| m.count_ones() as usize)
-            .unwrap_or_else(|| std::thread::available_parallelism().map_or(8, |n| n.get()));
+        let logical = effective_frame_threads();
         if logical <= 12 {
             tracing::info!(
                 max_priority = 1,
@@ -704,7 +711,16 @@ fn recording_opt_in(value: Option<&str>) -> bool {
 /// so the runner scopes the boost to the title's actual render phases.
 pub fn recording_priority_enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| recording_opt_in(std::env::var("LARP_RECORD_PRIORITY").ok().as_deref()))
+    *ON.get_or_init(|| {
+        let on = recording_opt_in(std::env::var("LARP_RECORD_PRIORITY").ok().as_deref());
+        // Once, at the first render phase: a log then says whether a run had it.
+        tracing::info!(
+            on,
+            "thread placement: raised priority while recording (LARP_RECORD_PRIORITY): {}",
+            if on { "on" } else { "off" }
+        );
+        on
+    })
 }
 
 /// Preserve the title's priority cap and any priority change during a phase.
